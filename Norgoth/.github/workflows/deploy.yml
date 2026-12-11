@@ -1,0 +1,47 @@
+name: Deploy Norgoth to Production
+
+on:
+  push:
+    branches: ["main"]
+
+jobs:
+  deploy:
+    runs-on: self-hosted
+    
+    steps:
+      - name: 📥 Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: 🐍 Setup Python & Install API Dependencies
+        run: |
+          cd apps/api
+          python3 -m venv .venv
+          source .venv/bin/activate
+          pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install alembic
+
+      - name: 🗄️ Run Database Migrations
+        run: |
+          cd apps/api
+          source .venv/bin/activate
+          set -a
+          source ../../.env
+          set +a
+          alembic upgrade head
+
+      - name: 📦 Install Dashboard Dependencies & Build
+        run: |
+          cd apps/dashboard
+          npm install
+          npm run build
+
+      - name: 🔄 Restart Services
+        run: |
+          sudo systemctl daemon-reload
+          sudo systemctl restart norgoth-api norgoth-bot norgoth-dashboard
+
+      - name: ✅ Verify Services
+        run: |
+          sleep 5
+          sudo systemctl status norgoth-api norgoth-bot norgoth-dashboard --no-pager
