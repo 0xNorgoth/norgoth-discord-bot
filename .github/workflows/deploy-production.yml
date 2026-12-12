@@ -22,7 +22,7 @@ jobs:
 
       - name: 🐍 Install API Dependencies (System Python 3.14)
         run: |
-          cd apps/api
+          cd Norgoth/apps/api
           /usr/bin/python3.14 -m venv .venv
           source .venv/bin/activate
           pip install --upgrade pip
@@ -31,7 +31,7 @@ jobs:
 
       - name: 🗄️ Run Database Migrations
         run: |
-          cd apps/api
+          cd Norgoth/apps/api
           source .venv/bin/activate
           set -a
           source /home/norgoth/projects/norgoth-discord-bot/Norgoth/.env
@@ -40,12 +40,12 @@ jobs:
 
       - name: 📦 Install Dashboard Dependencies (System Node 22)
         run: |
-          cd apps/dashboard
+          cd Norgoth/apps/dashboard
           /usr/bin/npm ci
 
       - name: 🏗️ Build Dashboard
         run: |
-          cd apps/dashboard
+          cd Norgoth/apps/dashboard
           /usr/bin/npm run build
 
       - name: 🔄 Restart Services
@@ -57,12 +57,9 @@ jobs:
         run: |
           echo "⏳ Waiting for services to stabilize..."
           sleep 8
-
           echo "🔍 Checking API..."
-          curl -sf http://localhost:8000/ && echo "✅ API responding" || echo "⚠️  API not responding on /"
-
+          curl -sf http://localhost:8000/ && echo "✅ API responding" || echo "⚠️  API not responding"
           echo "🔍 Checking Dashboard..."
           curl -sf -o /dev/null http://localhost:3000 && echo "✅ Dashboard responding" || echo "❌ Dashboard not responding"
-
           echo "📋 Service status:"
           sudo systemctl status norgoth-api norgoth-bot norgoth-dashboard --no-pager
