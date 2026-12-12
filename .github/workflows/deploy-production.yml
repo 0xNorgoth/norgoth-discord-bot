@@ -1,8 +1,11 @@
-name: Deploy Norgoth to Production
+name: Deploy Production
 
 on:
   push:
-    branches: ["main"]
+    branches: [main]
+
+permissions:
+  contents: read
 
 concurrency:
   group: deploy-production
@@ -17,70 +20,34 @@ jobs:
       - name: 📥 Checkout Repository
         uses: actions/checkout@v4
 
-      # ─────────────────────────────────────────────
-      # API
-      # ─────────────────────────────────────────────
-      - name: 🐍 Setup Python (API)
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.14"
-
-      - name: 📦 Install API Dependencies
+      - name: 🐍 Install API Dependencies (System Python 3.14)
         run: |
           cd apps/api
-          python3 -m venv .venv
+          /usr/bin/python3.14 -m venv .venv
           source .venv/bin/activate
           pip install --upgrade pip
           pip install -r requirements.txt
           pip install alembic
 
-      # ─────────────────────────────────────────────
-      # Bot
-      # ─────────────────────────────────────────────
-      - name: 🐍 Setup Python (Bot)
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.14"
-
-      - name: 📦 Install Bot Dependencies
-        run: |
-          cd apps/bot
-          python3 -m venv .venv
-          source .venv/bin/activate
-          pip install --upgrade pip
-          pip install -r requirements.txt
-
-      # ─────────────────────────────────────────────
-      # Dashboard
-      # ─────────────────────────────────────────────
-      - name: 📦 Setup Node
-        uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-          cache: "npm"
-          cache-dependency-path: apps/dashboard/package-lock.json
-
-      - name: 📦 Install & Build Dashboard
-        run: |
-          cd apps/dashboard
-          npm ci
-          npm run build
-
-      # ─────────────────────────────────────────────
-      # Migrations (env yüklenmeli!)
-      # ─────────────────────────────────────────────
       - name: 🗄️ Run Database Migrations
         run: |
           cd apps/api
           source .venv/bin/activate
           set -a
-          source ../.env
+          source /home/norgoth/projects/norgoth-discord-bot/Norgoth/.env
           set +a
           alembic upgrade head
 
-      # ─────────────────────────────────────────────
-      # Restart & Verify
-      # ─────────────────────────────────────────────
+      - name: 📦 Install Dashboard Dependencies (System Node 22)
+        run: |
+          cd apps/dashboard
+          /usr/bin/npm ci
+
+      - name: 🏗️ Build Dashboard
+        run: |
+          cd apps/dashboard
+          /usr/bin/npm run build
+
       - name: 🔄 Restart Services
         run: |
           sudo systemctl daemon-reload
@@ -92,7 +59,7 @@ jobs:
           sleep 8
 
           echo "🔍 Checking API..."
-          curl -sf http://localhost:8000/api/v1/health || echo "⚠️  /health endpoint not available, checking process..."
+          curl -sf http://localhost:8000/ && echo "✅ API responding" || echo "⚠️  API not responding on /"
 
           echo "🔍 Checking Dashboard..."
           curl -sf -o /dev/null http://localhost:3000 && echo "✅ Dashboard responding" || echo "❌ Dashboard not responding"
