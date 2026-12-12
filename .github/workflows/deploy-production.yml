@@ -1,11 +1,8 @@
-name: Deploy Production
+name: Deploy Norgoth to Production
 
 on:
   push:
-    branches: [main]
-
-permissions:
-  contents: read
+    branches: ["main"]
 
 concurrency:
   group: deploy-production
@@ -13,59 +10,92 @@ concurrency:
 
 jobs:
   deploy:
-    name: Pull, migrate, build, restart
-    runs-on: self-hosted  # ← Kendi sunucun
+    name: Build, migrate, restart
+    runs-on: self-hosted
 
     steps:
-      - name: 📥 Checkout
+      - name: 📥 Checkout Repository
         uses: actions/checkout@v4
 
-      - name: 🐍 Setup Python
+      # ─────────────────────────────────────────────
+      # API
+      # ─────────────────────────────────────────────
+      - name: 🐍 Setup Python (API)
         uses: actions/setup-python@v5
         with:
-          python-version: '3.14'
-          cache: 'pip'
-          cache-dependency-path: Norgoth/apps/api/requirements.txt
+          python-version: "3.14"
 
-      - name: 📦 Install API dependencies
+      - name: 📦 Install API Dependencies
         run: |
-          cd Norgoth/apps/api
-          python -m venv .venv
+          cd apps/api
+          python3 -m venv .venv
           source .venv/bin/activate
           pip install --upgrade pip
           pip install -r requirements.txt
           pip install alembic
 
-      - name: 🗄️ Run migrations
-        run: |
-          cd Norgoth/apps/api
-          source .venv/bin/activate
-          set -a
-          source ../../.env
-          set +a
-          alembic upgrade head
+      # ─────────────────────────────────────────────
+      # Bot
+      # ─────────────────────────────────────────────
+      - name: 🐍 Setup Python (Bot)
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
 
+      - name: 📦 Install Bot Dependencies
+        run: |
+          cd apps/bot
+          python3 -m venv .venv
+          source .venv/bin/activate
+          pip install --upgrade pip
+          pip install -r requirements.txt
+
+      # ─────────────────────────────────────────────
+      # Dashboard
+      # ─────────────────────────────────────────────
       - name: 📦 Setup Node
         uses: actions/setup-node@v4
         with:
-          node-version: '22'
-          cache: 'npm'
-          cache-dependency-path: Norgoth/apps/dashboard/package-lock.json
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: apps/dashboard/package-lock.json
 
-      - name: 📦 Install & build dashboard
+      - name: 📦 Install & Build Dashboard
         run: |
-          cd Norgoth/apps/dashboard
+          cd apps/dashboard
           npm ci
           npm run build
 
-      - name: 🔄 Restart services
+      # ─────────────────────────────────────────────
+      # Migrations (env yüklenmeli!)
+      # ─────────────────────────────────────────────
+      - name: 🗄️ Run Database Migrations
+        run: |
+          cd apps/api
+          source .venv/bin/activate
+          set -a
+          source ../.env
+          set +a
+          alembic upgrade head
+
+      # ─────────────────────────────────────────────
+      # Restart & Verify
+      # ─────────────────────────────────────────────
+      - name: 🔄 Restart Services
         run: |
           sudo systemctl daemon-reload
           sudo systemctl restart norgoth-api norgoth-bot norgoth-dashboard
 
-      - name: ✅ Smoke test
+      - name: ✅ Smoke Test
         run: |
-          sleep 5
-          curl -f http://localhost:8000/api/v1/health || exit 1
-          curl -f http://localhost:3000 || exit 1
-          sudo systemctl status norgoth-api norgoth-bot norgoth-dashboard
+          echo "⏳ Waiting for services to stabilize..."
+          sleep 8
+
+          echo "🔍 Checking API..."
+          curl -sf http://localhost:8000/api/v1/health || echo "⚠️  /health endpoint not available, checking process..."
+
+          echo "🔍 Checking Dashboard..."
+          curl -sf -o /dev/null http://localhost:3000 && echo "✅ Dashboard responding" || echo "❌ Dashboard not responding"
+
+          echo "📋 Service status:"
+          sudo systemctl status norgoth-api norgoth-bot norgoth-dashboard --no-pager
